@@ -12,20 +12,23 @@ const { calcularHorariosLivres, criarAgendamento } = require('../util/agendament
 const { porTokenDoPortal, porSessao } = require('../middlewares/clienteAuth');
 const { responderImagem } = require('../util/imagens');
 const { soDigitos, telefoneEmUso, telefoneAtual } = require('../util/telefone');
+const { ipDoCliente } = require('../util/ip-cliente');
 
 const router = express.Router();
 
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Rotas públicas (só token): limita abuso por IP. Leitura é generosa;
-// escrita é apertada.
+// escrita é apertada. O IP vem do X-Real-IP (util/ip-cliente.js).
 const limiteLeitura = rateLimit({
   windowMs: 60 * 1000, limit: 120,
+  keyGenerator: ipDoCliente,
   message: { erro: 'Muitas requisições. Aguarde um instante.' },
   standardHeaders: false, legacyHeaders: false, validate: false,
 });
 const limiteEscrita = rateLimit({
   windowMs: 10 * 60 * 1000, limit: 30,
+  keyGenerator: ipDoCliente,
   message: { erro: 'Muitas tentativas. Aguarde alguns minutos.' },
   standardHeaders: false, legacyHeaders: false, validate: false,
 });

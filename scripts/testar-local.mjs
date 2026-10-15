@@ -140,12 +140,13 @@ function verificar(nome, condicao, detalhe) {
   else { falhas += 1; console.error(`FALHA ${nome}${detalhe ? ` — ${detalhe}` : ''}`); }
 }
 
-async function chamar(metodo, caminho, { token, corpo } = {}) {
+async function chamar(metodo, caminho, { token, corpo, cabecalhos } = {}) {
   const resp = await fetch(`${base}${caminho}`, {
     method: metodo,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(cabecalhos || {}),
     },
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
@@ -1539,6 +1540,49 @@ try {
     if (tentativa.status === 429) viu429Registro = true;
   }
   verificar('criação de conta em massa bate no limite (429)', viu429Registro);
+
+  // Atrás da borda do Railway. Cabeçalhos como a produção do SaferLegacy
+  // registrou em 15/10/2026, na mesma borda: X-Forwarded-For "<cliente>, <nó
+  // da borda>" e X-Real-IP "<cliente>". req.ip é o nó (os dois se alternam),
+  // o mesmo para todos: com ele de chave, todo mundo dividia um contador só.
+  const railway = (cliente, i = 1) => ({
+    'X-Forwarded-For': `${cliente}, ${i % 2 ? '46.151.194.129' : '46.151.194.130'}`,
+    'X-Real-IP': cliente,
+  });
+  const loginPor = (cliente, email, i) => chamar('POST', '/api/auth/login', {
+    corpo: { email, senha: 'errada-999' }, cabecalhos: railway(cliente, i),
+  });
+  const statusLogin = [];
+  for (let i = 1; i <= 11; i++) statusLogin.push((await loginPor('177.1.2.3', 'alvo@teste.com', i)).status);
+  verificar('login atrás da borda: o mesmo cliente é barrado na 11ª tentativa, venha por qualquer nó',
+    statusLogin.slice(0, 10).every(s => s === 401) && statusLogin[10] === 429, statusLogin.join(','));
+  for (let i = 1; i <= 10; i++) await loginPor('177.4.4.4', 'vizinho@teste.com', 1);
+  const barradoLogin = await loginPor('177.4.4.4', 'vizinho@teste.com', 1);
+  const outroLogin = await loginPor('200.9.8.7', 'vizinho@teste.com', 1);
+  verificar('login atrás da borda: um cliente barrado não tranca o do outro que passa pelo mesmo nó (mesmo e-mail)',
+    barradoLogin.status === 429 && outroLogin.status === 401, `${barradoLogin.status},${outroLogin.status}`);
+
+  for (let i = 1; i <= 5; i++) await chamar('POST', '/api/auth/registrar', { corpo: {}, cabecalhos: railway('177.5.5.5', 1) });
+  const barradoRegistro = await chamar('POST', '/api/auth/registrar', { corpo: {}, cabecalhos: railway('177.5.5.5', 1) });
+  const outroRegistro = await chamar('POST', '/api/auth/registrar', { corpo: {}, cabecalhos: railway('200.5.5.5', 1) });
+  verificar('cadastro de petshop atrás da borda: o 6º do mesmo cliente é barrado, outro petshop no mesmo nó se cadastra',
+    barradoRegistro.status === 429 && outroRegistro.status === 400, `${barradoRegistro.status},${outroRegistro.status}`);
+
+  for (let i = 1; i <= 120; i++) await chamar('GET', `/api/portal/token-invalido-${i}`, { cabecalhos: railway('177.6.6.6', i) });
+  const barradoPortal = await chamar('GET', '/api/portal/token-invalido-x', { cabecalhos: railway('177.6.6.6') });
+  const outroPortal = await chamar('GET', '/api/portal/token-invalido-y', { cabecalhos: railway('200.6.6.6') });
+  verificar('app do cliente atrás da borda: a 121ª leitura no minuto é barrada, outro tutor no mesmo nó segue',
+    barradoPortal.status === 429 && outroPortal.status === 404, `${barradoPortal.status},${outroPortal.status}`);
+
+  // Os limites da vitrine e da compra sobem para 1000 na bateria; o que os
+  // protege de voltar ao padrão (req.ip) é todo limite das rotas declarar a chave.
+  const semChave = readdirSync(path.join(raiz, 'backend', 'rotas')).flatMap(arq => {
+    const fonte = readFileSync(path.join(raiz, 'backend', 'rotas', arq), 'utf8');
+    return fonte.split('rateLimit({').slice(1)
+      .filter(bloco => !/keyGenerator:[^\n]*ipDoCliente/.test(bloco.split('});')[0]))
+      .map(() => arq);
+  });
+  verificar('todo limite por IP das rotas usa o IP do cliente (X-Real-IP), não o req.ip', semChave.length === 0, semChave.join(', '));
 } catch (err) {
   falhas += 1;
   console.error('\nERRO INESPERADO na bateria:', err);

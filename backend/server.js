@@ -11,6 +11,9 @@ const { validarJwt, exigirAcessoVigente } = require('./middlewares/autenticacao'
 const { iniciarJobs } = require('./jobs/expiracao');
 
 const app = express();
+// trust proxy vale para req.secure e o protocolo atrás do Railway. O IP do
+// cliente NÃO é req.ip (dá o nó da borda, igual para todos): os limites leem
+// o X-Real-IP, ver util/ip-cliente.js.
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 // Comprime as respostas: o app do cliente é aberto no celular, em 4G.

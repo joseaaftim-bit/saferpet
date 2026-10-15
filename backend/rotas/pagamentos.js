@@ -15,6 +15,7 @@ const {
 } = require('../util/mercadopago');
 const { hojeSaoPaulo, somarMeses } = require('../util/datas');
 const { payloadDaSessao, crachaAnteriorAConta } = require('../middlewares/clienteAuth');
+const { ipDoCliente } = require('../util/ip-cliente');
 
 const router = express.Router();
 
@@ -34,6 +35,7 @@ function proximoDia(iso) {
 const limiteCompra = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: process.env.NODE_ENV === 'test' ? 1000 : 15,
+  keyGenerator: ipDoCliente,
   message: { erro: 'Muitas tentativas de compra. Aguarde alguns minutos.' },
   standardHeaders: false, legacyHeaders: false, validate: false,
 });

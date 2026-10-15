@@ -7,6 +7,7 @@ const rateLimit = require('express-rate-limit');
 const { JWT_SECRET, TRIAL_DIAS } = require('../config/segredos');
 const { executeQuery, comTransacao } = require('../database');
 const { validarJwt } = require('../middlewares/autenticacao');
+const { ipDoCliente } = require('../util/ip-cliente');
 
 const router = express.Router();
 
@@ -16,12 +17,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // para a resposta demorar o mesmo tanto (sem enumerar e-mails pelo relógio).
 const HASH_DUMMY = bcrypt.hashSync('senha-dummy-para-tempo-constante', 10);
 
-// Força bruta e criação de conta em massa. O server.js tem trust proxy 1,
-// então req.ip é o cliente real atrás do proxy do Railway.
+// Força bruta e criação de conta em massa. A chave é o IP do cliente, do
+// X-Real-IP (util/ip-cliente.js): req.ip, mesmo com trust proxy 1, é o nó da
+// borda do Railway, o mesmo para todos.
 const limiteLogin = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  keyGenerator: req => `${req.ip}|${String((req.body || {}).email || '').trim().toLowerCase()}`,
+  keyGenerator: req => `${ipDoCliente(req)}|${String((req.body || {}).email || '').trim().toLowerCase()}`,
   message: { erro: 'Muitas tentativas. Aguarde alguns minutos.' },
   standardHeaders: false,
   legacyHeaders: false,
@@ -30,6 +32,7 @@ const limiteLogin = rateLimit({
 const limiteRegistrar = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 5,
+  keyGenerator: ipDoCliente,
   message: { erro: 'Muitas contas criadas deste endereço. Aguarde uma hora.' },
   standardHeaders: false,
   legacyHeaders: false,

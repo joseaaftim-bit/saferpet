@@ -13,21 +13,25 @@ const { executeQuery, comTransacao } = require('../database');
 const { responderImagem } = require('../util/imagens');
 const { gerarTokenCliente } = require('../middlewares/clienteAuth');
 const { soDigitos, telefoneValido } = require('../util/telefone');
+const { ipDoCliente } = require('../util/ip-cliente');
 
 const router = express.Router();
 
 const emTeste = process.env.NODE_ENV === 'test';
 
-// Cadastro e login são as portas mais atacadas de todo o sistema.
+// Cadastro e login são as portas mais atacadas de todo o sistema. O IP vem
+// do X-Real-IP (util/ip-cliente.js).
 const limiteConta = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: emTeste ? 1000 : 12,
+  keyGenerator: ipDoCliente,
   message: { erro: 'Muitas tentativas. Aguarde alguns minutos.' },
   standardHeaders: false, legacyHeaders: false, validate: false,
 });
 const limiteVitrine = rateLimit({
   windowMs: 60 * 1000,
   limit: emTeste ? 1000 : 90,
+  keyGenerator: ipDoCliente,
   message: { erro: 'Muitas requisições. Aguarde um instante.' },
   standardHeaders: false, legacyHeaders: false, validate: false,
 });
