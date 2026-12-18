@@ -272,12 +272,16 @@ router.put('/pedidos/:id', async (req, res, next) => {
         );
       }
 
+      // A data da entrega vai num parâmetro booleano à parte: usar $1 no SET
+      // (VARCHAR) e no CASE (texto) faz o Postgres de verdade recusar a
+      // consulta com "inconsistent types deduced for parameter $1"; o pg-mem
+      // da bateria local não pega isso.
       const r = await query(
         `UPDATE pedidos SET status = $1,
-                entregue_em = CASE WHEN $1 = 'ENTREGUE' THEN NOW() ELSE entregue_em END
+                entregue_em = CASE WHEN $4 THEN NOW() ELSE entregue_em END
           WHERE id = $2 AND empresa_id = $3
           RETURNING id, status, entregue_em`,
-        [status, pedidoId, empresaId]
+        [status, pedidoId, empresaId, status === 'ENTREGUE']
       );
       return r.recordset[0];
     });
